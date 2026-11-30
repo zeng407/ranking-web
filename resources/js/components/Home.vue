@@ -3,11 +3,13 @@ import masonry from 'masonry-layout';
 import moment from 'moment';
 import Vue from 'vue';
 import observeTogawaAds from '../responsiveTogawaAds';
+import { loadSessionContext } from '../sessionContext';
 
 const mobileScreenWidth = 991;
 export default {
   name: 'home',
   mounted() {
+    this.loadAuthentication();
     this.$nextTick(() => {
       window.googletag = window.googletag || { cmd: [] };
       this.togawaObserver = observeTogawaAds(
@@ -31,6 +33,10 @@ export default {
     if (this.togawaObserver) this.togawaObserver.disconnect();
   },
   props: {
+    sessionContextEndpoint: {
+      type: String,
+      required: true
+    },
     indexPostsEndpoint: {
       type: String,
       required: true
@@ -70,6 +76,8 @@ export default {
   },
   data: function () {
     return {
+      authenticated: false,
+      showPreloadedPosts: true,
       filters: {
         keyword: this.keyword,
         sort_by: this.sortBy,
@@ -105,6 +113,18 @@ export default {
     },
   },
   methods: {
+    loadAuthentication() {
+      return loadSessionContext(this.sessionContextEndpoint)
+        .then(response => {
+          this.authenticated = response.data.authenticated === true;
+        })
+        .catch(() => {
+          this.authenticated = false;
+        });
+    },
+    canViewPost(post) {
+      return !!post && (!post.is_censored || this.authenticated);
+    },
     loadPosts(page, concat = false) {
       // prevent multiple requests
       if(this.isLoadingMorePosts || this.isFetchAllPosts) {
@@ -193,10 +213,7 @@ export default {
       const params = this.normalizeParams(1);
       this.sendIndexPostsRequest(params, false)
       .then(() => {
-        // remove preload-posts by class
-        document.querySelectorAll('.preload-post').forEach((element) => {
-          element.remove();
-        });
+        this.showPreloadedPosts = false;
       });
 
       this.scrollToSorter();
