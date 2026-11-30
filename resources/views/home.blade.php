@@ -53,6 +53,7 @@
 @section('content')
   <home inline-template sort-by="{{ $sort ?? 'hot' }}" range="{{ $range ?? config('setting.home_page_default_range') }}"
     keyword="{{ Request::get('k') }}" :current-page={{ $posts->currentPage() }}
+    session-context-endpoint="{{ route('session.context', request()->route('locale') ? ['locale' => request()->route('locale')] : []) }}"
     index-posts-endpoint="{{ route('api.public-post.index') }}" index-tags-endpoint="{{ route('api.tag.hot') }}"
     show-game-endpoint="{{ route('game.show', '_serial') }}" show-rank-endpoint="{{ route('game.rank', '_serial') }}"
     get-champions-endpoint="{{ route('api.champion.index') }}">
@@ -283,7 +284,14 @@
           {{-- preload posts --}}
           <div class="row m-0">
 
+            <template v-if="showPreloadedPosts">
             @foreach ($posts as $index => $post)
+              @if ($post['is_censored'])
+                <home-post class="preload-post" v-if="canViewPost({ is_censored: true })"
+                  :show-game-endpoint="showGameEndpoint" :show-rank-endpoint="showRankEndpoint"
+                  :post="{{ json_encode($post) }}" :on-image-error="onImageError" @share="handleChildShare">
+                </home-post>
+              @else
               <div class="col-md-6 col-12 pt-2 preload-post">
                 <div class="card shadow">
                   <div class="card-header text-center">
@@ -291,10 +299,6 @@
                   </div>
                   <div class="row no-gutters">
                     <div class="row no-gutters m-0 w-100 position-relative">
-                      @if ($post['is_censored'])
-                        <image-mask key="image-mask-{{ $post['serial'] }}"></image-mask>
-                      @endif
-
                       {{-- Element 1 (Left) --}}
                       <div class="col-6 px-1 py-2">
                         <div class="comparison-media-box">
@@ -379,6 +383,7 @@
                   </div>
                 </div>
               </div>
+              @endif
 
               {{-- ads --}}
               @if (config('services.google_ad.enabled') && config('services.google_ad.home_page') && $index % 12 == 0 && $index > 0)
@@ -396,9 +401,10 @@
                 </div>
               @endif
             @endforeach
+            </template>
 
             <template v-for="(post,index) in posts">
-              <home-post :show-game-endpoint="showGameEndpoint" :show-rank-endpoint="showRankEndpoint"
+              <home-post v-if="canViewPost(post)" :show-game-endpoint="showGameEndpoint" :show-rank-endpoint="showRankEndpoint"
                 :post="post" :on-image-error="onImageError" @share="handleChildShare">
               </home-post>
 

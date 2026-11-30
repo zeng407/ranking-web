@@ -36,6 +36,8 @@
 </template>
 
 <script>
+import { loadSessionContext } from '../sessionContext';
+
 export default {
   props: {
     contextEndpoint: { type: String, required: true },
@@ -69,9 +71,7 @@ export default {
     },
   },
   mounted() {
-    axios.get(this.contextEndpoint, {
-      headers: { 'Cache-Control': 'no-cache' },
-    }).then(response => {
+    loadSessionContext(this.contextEndpoint).then(response => {
       this.authenticated = response.data.authenticated === true;
       this.csrfToken = response.data.csrf_token || '';
       this.user = response.data.user;
