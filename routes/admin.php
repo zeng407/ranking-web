@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\PostController;
+use App\Http\Controllers\Admin\ReportedCommentController;
 use App\Http\Controllers\Admin\AnnouncementController;
 
 /*
@@ -20,6 +21,8 @@ use App\Http\Controllers\Admin\AnnouncementController;
 
 Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
 Route::get('/posts', [PostController::class, 'indexPost'])->name('admin.post.index');
+Route::get('/reported-comments', [ReportedCommentController::class, 'index'])->name('admin.reported-comments.index');
+Route::post('/reported-comments/{commentId}/review', [ReportedCommentController::class, 'review'])->name('admin.reported-comments.review');
 Route::get('/post/{post_id}', [PostController::class, 'showPost'])->name('admin.post.show');
 Route::put('/post/{post_id}', [PostController::class, 'updatePost'])->name('admin.post.update');
 Route::delete('/post/{post_id}', [PostController::class, 'deletePost'])->name('admin.post.delete');
