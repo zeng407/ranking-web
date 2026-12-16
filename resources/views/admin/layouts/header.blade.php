@@ -2,6 +2,7 @@
     <a class="btn btn-lg btn-outline-light m-1 ml-1" href="{{ route('admin.post.index') }}">
         {{ __('貼文管理') }}
     </a>
+    <a class="btn btn-lg btn-outline-light m-1" href="{{ route('admin.reported-comments.index') }}">檢舉留言</a>
     <div class="dropdown">
         <button class="btn btn-lg btn-outline-light dropdown-toggle m-1" type="button" id="postManagementDropdown"
             data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
