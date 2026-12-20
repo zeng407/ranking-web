@@ -7,6 +7,7 @@ use App\Models\Comment;
 use App\Models\Element;
 use App\Models\Post;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AdminContentManagementTest extends TestCase
@@ -41,6 +42,48 @@ class AdminContentManagementTest extends TestCase
         $this->get(route('admin.post.index', ['restricted' => 0, 'to' => '2026-01-02']))
             ->assertOk()->assertViewHas('posts', fn ($p) => $p->pluck('title')->all() === ['目標_一般']);
         $this->get(route('admin.post.index', ['from' => '2026-01-03', 'to' => '2026-01-02']))->assertSessionHasErrors('to');
+    }
+
+    public function test_private_page_101_only_counts_elements_for_the_visible_posts()
+    {
+        $this->loginAdmin();
+        $oldest = Post::factory()->create();
+        $oldest->post_policy()->create(['access_policy' => 'private']);
+        $oldest->elements()->attach(Element::factory()->create(['thumb_url' => '/oldest.jpg']));
+        $second = Post::factory()->create();
+        $second->post_policy()->create(['access_policy' => 'private']);
+
+        foreach (array_chunk(range(1, 1000), 100) as $batch) {
+            DB::table('posts')->insert(array_map(fn ($i) => [
+                'serial' => sprintf('deep%04d', $i), 'created_at' => now(),
+            ], $batch));
+        }
+        foreach (Post::where('id', '>', $second->id)->pluck('id')->chunk(100) as $ids) {
+            DB::table('post_policies')->insert($ids->map(fn ($id) => [
+                'post_id' => $id, 'access_policy' => 'private',
+            ])->all());
+        }
+        Post::factory()->create()->post_policy()->create(['access_policy' => 'public']);
+        $deleted = Post::factory()->create();
+        $deleted->post_policy()->create(['access_policy' => 'private']);
+        $deleted->delete();
+
+        DB::enableQueryLog();
+        $page = $this->get(route('admin.post.index', ['access' => 'private', 'page' => 101]))
+            ->assertOk()->assertSee('/oldest.jpg')->viewData('posts');
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        DB::disableQueryLog();
+
+        $this->assertSame(1002, $page->total());
+        $this->assertSame([$second->id, $oldest->id], $page->pluck('id')->all());
+        $this->assertSame([0, 1], $page->pluck('elements_count')->all());
+        $this->assertStringContainsString('access=private', $page->previousPageUrl());
+        $this->assertFalse($queries->contains(fn ($sql) =>
+            str_contains($sql, 'elements_count') && str_contains(strtolower($sql), 'offset')
+        ));
+
+        $this->get(route('admin.post.index', ['access' => 'private', 'page' => 102]))
+            ->assertOk()->assertViewHas('posts', fn ($posts) => $posts->isEmpty() && $posts->total() === 1002);
     }
 
     public function test_each_post_previews_its_first_six_available_thumbnails()

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\PostAccessPolicy;
 use App\Http\Controllers\Controller;
 use App\Models\Post;
+use App\Models\PostPolicy;
 use App\Services\PostService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class PostController extends Controller
             'restricted' => ['nullable', 'boolean'],
         ]);
 
-        $query = Post::with(['user', 'post_policy'])->withCount('elements');
+        $query = Post::query();
         if ($request->filled('title')) {
             $query->whereRaw("title LIKE ? ESCAPE '!'", ['%'.strtr($filters['title'], ['!' => '!!', '%' => '!%', '_' => '!_']).'%']);
         }
@@ -41,12 +42,16 @@ class PostController extends Controller
             $query->where('created_at', '<', \Carbon\Carbon::parse($filters['to'])->addDay()->startOfDay());
         }
         if ($request->filled('access')) {
-            $query->whereHas('post_policy', fn ($q) => $q->where('access_policy', $filters['access']));
+            $query->whereIn('id', PostPolicy::select('post_id')->where('access_policy', $filters['access']));
         }
         if ($request->filled('restricted')) {
             $query->where('is_censored', $filters['restricted']);
         }
-        $posts = $query->orderByDesc('id')->paginate(10)->appends($filters);
+        // Keep the offset scan narrow. Only hydrate and count elements for the visible IDs.
+        $posts = $query->orderByDesc('id')->paginate(10, ['id'])->appends($filters);
+        $posts->setCollection(Post::with(['user', 'post_policy'])->withCount('elements')
+            ->whereKey($posts->getCollection()->modelKeys())->orderByDesc('id')->get());
+
         $ranked = Element::query()->join('post_elements', 'elements.id', '=', 'post_elements.element_id')
             ->whereIn('post_elements.post_id', $posts->pluck('id'))
             ->where(fn ($q) => $q->where('elements.lowthumb_url', '!=', '')->orWhere('elements.thumb_url', '!=', ''))
