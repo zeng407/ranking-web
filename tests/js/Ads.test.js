@@ -76,3 +76,63 @@ describe('GAM custom ad integration', () => {
     assert.match(rankView, /div-gpt-ad-togawa-300x250-3/);
   });
 });
+
+test('home rail refresh pauses for hidden tabs and offscreen or collapsed slots', () => {
+  const home = read('resources/views/home.blade.php');
+  const code = home.slice(home.indexOf('var rail ='), home.indexOf('}, 30 * 1000);') + '}, 30 * 1000);'.length);
+  let observe, tick, requests = 0;
+  const rail = { offsetWidth: 160 };
+  const doc = { hidden: false, getElementById: () => rail };
+  class IntersectionObserver {
+    constructor(callback) { observe = callback; }
+    observe() {}
+  }
+  new Function('window', 'document', 'IntersectionObserver', 'setInterval', 'slot2', 'googletag', code)(
+    { IntersectionObserver }, doc, IntersectionObserver, callback => { tick = callback; },
+    { getSlotElementId() {} }, { pubads: () => ({ refresh() { requests++; } }) }
+  );
+  observe([{ intersectionRatio: 0.49 }]);
+  tick();
+  observe([{ intersectionRatio: 0.5 }]);
+  doc.hidden = true;
+  tick();
+  doc.hidden = false;
+  tick();
+  rail.offsetWidth = 0;
+  tick();
+  assert.equal(requests, 1);
+});
+
+test('home AdSense waits for a visible container, queues once and collapses an unfilled unit', () => {
+  const { parseComponent } = require('vue-template-compiler');
+  const source = parseComponent(read('resources/js/components/GoogleAds.vue')).script.content;
+  let intersect, change;
+  class Observer {
+    constructor(callback) { intersect = callback; }
+    observe() {}
+    disconnect() {}
+  }
+  class Status extends Observer {
+    constructor(callback) { super(callback); change = callback; }
+  }
+  const win = { IntersectionObserver: Observer };
+  const component = new Function('window', 'IntersectionObserver', 'MutationObserver',
+    source.replace('export default', 'return'))(win, Observer, Status);
+  const vm = Object.assign(component.data(), component.methods, {
+    $el: { offsetWidth: 0 }, publisherId: 'pub', slotId: 'slot',
+    $refs: { ad: { isConnected: true, hasAttribute: () => false, getAttribute: () => 'unfilled' } },
+    $nextTick: callback => callback(),
+  });
+  component.mounted.call(vm);
+  const near = intersect;
+  near([{ isIntersecting: true }]);
+  vm.$el.offsetWidth = 300;
+  near([{ isIntersecting: false }]);
+  assert.equal(win.adsbygoogle, undefined);
+  near([{ isIntersecting: true }]);
+  near([{ isIntersecting: true }]);
+  assert.deepEqual(win.adsbygoogle, [{}]);
+  change();
+  assert.equal(vm.empty, true);
+  component.beforeDestroy.call(vm);
+});

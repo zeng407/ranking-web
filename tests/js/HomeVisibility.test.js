@@ -124,3 +124,18 @@ test('a failed shared session request can be retried', async () => {
   assert.equal(await load('/session-context'), response);
   assert.equal(calls, 2);
 });
+
+test('feed ads count only unrestricted cards across initial, appended and replacement results', () => {
+  const Home = loadHome();
+  const vm = Object.assign(homeVm(Home), Home.methods, {
+    preloadedPublicCount: 15,
+    posts: Array.from({ length: 14 }, (_, i) => ({ is_censored: i === 1 })),
+  });
+  const positions = () => Home.computed.feedAdPositions.call(vm)
+    .flatMap((show, index) => show ? [index + 1] : []);
+  assert.deepEqual(positions(), [6, 14]);
+  vm.showPreloadedPosts = false;
+  assert.deepEqual(positions(), [5, 13]);
+  vm.authenticated = true;
+  assert.deepEqual(positions(), [5, 13]);
+});

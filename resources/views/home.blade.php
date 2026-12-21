@@ -17,20 +17,29 @@
           collapseDiv: 'ON_NO_FILL'
         });
 
-        // 2. 定義廣告版位
-        // var slot1 = googletag.defineSlot('/23307026516/home_ad_r1', [160, 600], 'div-gpt-ad-1750906757581-0')
-        //                     .addService(googletag.pubads());
-
+        var desktop = googletag.sizeMapping()
+          .addSize([1200, 0], [[160, 600]])
+          .addSize([0, 0], [])
+          .build();
         var slot2 = googletag.defineSlot('/23307026516/home_ad_r1/home_ad_2', [160, 600], 'div-gpt-ad-1750917306040-0')
-                            .addService(googletag.pubads());
+          .defineSizeMapping(desktop)
+          .addService(googletag.pubads());
 
         // 3. 啟用服務
         googletag.enableServices();
         window.__rankingWebGptServicesEnabled = true;
 
-        // 4. 定時刷新已定義的右側廣告。
+        // Pause refresh when the tab or most of the rail is hidden.
+        var rail = document.getElementById(slot2.getSlotElementId());
+        if (!rail || !window.IntersectionObserver) return;
+        var visible = false;
+        new IntersectionObserver(function(entries) {
+          visible = entries[entries.length - 1].intersectionRatio >= 0.5;
+        }, { threshold: 0.5 }).observe(rail);
         setInterval(function() {
-          googletag.pubads().refresh([slot2]);
+          if (visible && !document.hidden && rail.offsetWidth) {
+            googletag.pubads().refresh([slot2]);
+          }
         }, 30 * 1000);
       });
     </script>
@@ -51,7 +60,15 @@
 @endsection
 
 @section('content')
-  <home inline-template sort-by="{{ $sort ?? 'hot' }}" range="{{ $range ?? config('setting.home_page_default_range') }}"
+  @php
+    $homeAds = config('services.google_ad.enabled') && config('services.google_ad.home_page')
+        && config('services.google_ad.publisher_id') && config('services.google_ad.home_page_ad_1_slot')
+        && !is_skip_ad();
+    $oneAd = config('services.onead.enabled') && config('services.onead.home_page');
+    $publicCount = 0;
+  @endphp
+  <home inline-template :preloaded-public-count="{{ $posts->where('is_censored', false)->count() }}"
+    sort-by="{{ $sort ?? 'hot' }}" range="{{ $range ?? config('setting.home_page_default_range') }}"
     keyword="{{ Request::get('k') }}" :current-page={{ $posts->currentPage() }}
     session-context-endpoint="{{ route('session.context', request()->route('locale') ? ['locale' => request()->route('locale')] : []) }}"
     index-posts-endpoint="{{ route('api.public-post.index') }}" index-tags-endpoint="{{ route('api.tag.hot') }}"
@@ -385,11 +402,13 @@
               </div>
               @endif
 
-              {{-- ads --}}
-              @if (config('services.google_ad.enabled') && config('services.google_ad.home_page') && $index % 12 == 0 && $index > 0)
-                <div class="col-md-6 col-12 pt-2 preload-post">
-                  @include('ads.home_ad_1_pc')
-                </div>
+              @if (!$post['is_censored'])
+                @php($publicCount++)
+                @if ($homeAds && (!$oneAd || $index < 4))
+                  <google-ads v-if="isFeedAdPosition({{ $publicCount }})" key="initial-ad-{{ $index }}"
+                    class="col-12 my-4" publisher-id="{{ config('services.google_ad.publisher_id') }}"
+                    slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
+                @endif
               @endif
 
               @if (config('services.onead.enabled') &&
@@ -408,21 +427,11 @@
                 :post="post" :on-image-error="onImageError" @share="handleChildShare">
               </home-post>
 
-              @if (config('services.google_ad.enabled') && config('services.google_ad.home_page'))
-                @if (!is_skip_ad())
-                  <div v-if="index % 14 == 0 && index > 0" class="col-md-6 col-12 pt-2 preload-post">
-                    <div class="p-4">
-                      <div style="width: 100%" class="d-flex justify-content-center">
-                        <google-ads pusher-id="{{ config('services.google_ad.publisher_id') }}"
-                          slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"
-                          ins-style="display:inline-block;width:300px;height:300px;" ad-format="rectangle">
-                        </google-ads>
-                      </div>
-                    </div>
-                  </div>
-                @endif
+              @if ($homeAds)
+                <google-ads v-if="feedAdPositions[index]" :key="'feed-ad-' + post.serial"
+                  class="col-12 my-4" publisher-id="{{ config('services.google_ad.publisher_id') }}"
+                  slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
               @endif
-
             </template>
           </div>
 
@@ -472,18 +481,11 @@
               </div>
             </div>
 
-            <div class="pt-2 px-2 mx-auto sticky-top-home-ad">
-              {{-- google ads --}}
-              <!-- /23307026516/home_ad_r1 -->
-              {{-- <div id='div-gpt-ad-1750906757581-0' style='min-width: 160px; min-height: 600px;'>
-                <script>
-                  googletag.cmd.push(function() {
-                    googletag.display('div-gpt-ad-1750906757581-0');
-                  });
-                </script>
-              </div> --}}
-              @include('ads.home_ad_1_pc')
-            </div>
+            @if ($homeAds)
+              <google-ads class="pt-2 px-2 mx-auto sticky-top-home-ad" sidebar
+                publisher-id="{{ config('services.google_ad.publisher_id') }}"
+                slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
+            @endif
           @endif
         </div>
       </div>

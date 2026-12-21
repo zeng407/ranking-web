@@ -19,7 +19,6 @@ export default {
     this.registerScrollEvent();
     this.registerInitSearch();
     this.initSorter();
-    this.initGoogleAds();
     // this.initMasonry();
     this.loadTags();
     this.getChampions();
@@ -33,6 +32,7 @@ export default {
     if (this.togawaObserver) this.togawaObserver.disconnect();
   },
   props: {
+    preloadedPublicCount: { type: Number, default: 0 },
     sessionContextEndpoint: {
       type: String,
       required: true
@@ -108,11 +108,18 @@ export default {
     }
   },
   computed: {
+    feedAdPositions() {
+      let count = this.showPreloadedPosts ? this.preloadedPublicCount : 0;
+      return this.posts.map(post => !!post && !post.is_censored && this.isFeedAdPosition(++count));
+    },
     isFetchAllPosts() {
       return this.last_page !== null && this.filters.page >= this.last_page;
     },
   },
   methods: {
+    isFeedAdPosition(count) {
+      return count % 8 === 4;
+    },
     loadAuthentication() {
       return loadSessionContext(this.sessionContextEndpoint)
         .then(response => {
@@ -321,14 +328,6 @@ export default {
     },
     isScrollingUp() {
       return window.scrollY < this.lastScrollPosition && window.scrollY > 625;
-    },
-    initGoogleAds() {
-      //handle event when google-ads is loaded
-      window.addEventListener('ad-loaded', () => {
-        if (window.adsbygoogle) {
-          // this.initMasonry();
-        }
-      });
     },
     initSorter() {
       if (this.filters.sort_by === 'hot') {

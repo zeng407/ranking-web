@@ -1,108 +1,65 @@
 <template>
-  <div ref="root">
-    <ins class="adsbygoogle" ref="ad"
-      style="display:block"
-      :style="insStyle"
-      :data-ad-client="pusherId"
-      :data-ad-slot="slotId"
-      :data-ad-format="adFormat"
-      :data-full-width-responsive="fullWidth">
-    </ins>
+  <div v-show="!empty" class="home-ad">
+    <ins v-if="ready" ref="ad" class="adsbygoogle"
+      :style="sidebar ? 'display:block' : 'display:block;width:100%;max-width:970px;height:250px;margin:auto'"
+      :data-ad-client="publisherId" :data-ad-slot="slotId"
+      :data-ad-format="sidebar ? 'auto' : null"></ins>
   </div>
 </template>
 
 <script>
 export default {
-
-  mounted() {
-    this.loadScript();
-  },
   props: {
-    pusherId: {
-      type: String,
-      required: true
-    },
-    slotId: {
-      type: String,
-      required: true
-    },
-    insStyle: {
-      type: String,
-      required: false
-    },
-    fullWidth:{
-      type: Boolean,
-      required: false
-    },
-    adFormat: {
-      type: String,
-      required: false,
-      default: 'auto'
-    }
-
+    publisherId: { type: String, required: true },
+    slotId: { type: String, required: true },
+    sidebar: Boolean,
   },
-  data: function () {
-    return {
-
+  data() {
+    return { ready: false, empty: false };
+  },
+  mounted() {
+    if (!window.IntersectionObserver) {
+      this.requestAd();
+      return;
     }
+    this.nearby = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) this.requestAd();
+    }, { rootMargin: '300px 0px' });
+    this.nearby.observe(this.$el);
+  },
+  beforeDestroy() {
+    if (this.nearby) this.nearby.disconnect();
+    if (this.status) this.status.disconnect();
   },
   methods: {
-    loadScript() {
-      const script = document.createElement('script');
-      script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+this.pusherId;
-      script.async = true;
-      script.onload = () => this.loadAd(5,200);
-      this.$refs.root.appendChild(script);
-    },
-    loadAd(retryCount, intervalDelay) {
-      let retry = retryCount;
-      let interval = setInterval(() => {
+    requestAd() {
+      if (this.ready || !this.$el.offsetWidth || !this.publisherId || !this.slotId) return;
+      this.ready = true;
+      if (this.nearby) this.nearby.disconnect();
+      this.$nextTick(() => {
+        const ad = this.$refs.ad;
+        if (!ad || !ad.isConnected || ad.hasAttribute('data-adsbygoogle-status')) return;
+        this.status = new MutationObserver(() => {
+          const state = ad.getAttribute('data-ad-status');
+          if (state === 'unfilled') this.empty = true;
+          if (state === 'filled' || state === 'unfilled') this.status.disconnect();
+        });
+        this.status.observe(ad, { attributes: true, attributeFilter: ['data-ad-status'] });
         try {
-          // console.log('try to push ad, try: ' + retry);
-          retry--;
-          (adsbygoogle = window.adsbygoogle || []).push({});
-
-          //if ad is loaded, then it will throw an error
-          (adsbygoogle = window.adsbygoogle || []).push({});
-        } catch (e) {
-          if (e.message.includes(
-            `All 'ins' elements in the DOM with class=adsbygoogle already have ads in them`)) {
-            // after loaded ad, send a event to Home.vue
-            window.dispatchEvent(new Event('ad-loaded'));
-            clearInterval(interval);
-            return;
-          }
+          // The shared layout loads AdSense once. Queue one request per mounted unit.
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (error) {
+          this.status.disconnect();
+          this.empty = true;
         }
-        if (retry <= 0) {
-          clearInterval(interval);
-        }
-      }, intervalDelay);
-
-      retry = 4;
-      let relocation = setInterval(() => {
-        try {
-          retry--;
-          let ad = this.$refs.ad;
-          if (ad) {
-            ad.addClass('d-flex justify-content-center');
-            clearInterval(relocation);
-          }
-          if (retry <= 0) {
-            clearInterval(relocation);
-          }
-        } catch (e) {
-          if (retry <= 0) {
-            clearInterval(relocation);
-          }
-        }
-      }, 500);
+      });
     },
-    initAds() {
-      setTimeout(() => {
-        loadAd(5, 200);
-      }, 500);
-    }
-  }
-}
-
+  },
+};
 </script>
+
+<style scoped>
+.home-ad {
+  min-height: 250px;
+}
+</style>
