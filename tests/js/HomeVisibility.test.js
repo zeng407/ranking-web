@@ -139,3 +139,31 @@ test('feed ads count only unrestricted cards across initial, appended and replac
   vm.authenticated = true;
   assert.deepEqual(positions(), [5, 13]);
 });
+
+test('home renders posts with the previous bundle and enables ads with the current bundle', () => {
+  const Vue = require('vue/dist/vue.common.prod.js');
+  const view = fs.readFileSync(path.resolve(__dirname, '../../resources/views/home.blade.php'), 'utf8');
+  const conditions = Array.from(view.matchAll(/<google-ads\b[^>]*?v-if="([^"]+)"/g),
+    match => match[1].replace('{{ $publicCount }}', '4'));
+  assert.equal(conditions.length, 3);
+  const [initial, more, sidebar] = conditions;
+  const compiled = require('vue-template-compiler').compileToFunctions(`<main>
+    <i v-if="${initial}">initial</i>
+    <template v-for="(post,index) in posts">
+      <p>{{ post.serial }}</p><i v-if="${more}">more</i>
+    </template>
+    <i v-if="${sidebar}">sidebar</i>
+  </main>`);
+  const Home = loadHome();
+  function render(current) {
+    const vm = new Vue({
+      ...compiled,
+      data: () => ({ posts: [{ serial: 'article' }], showPreloadedPosts: true, preloadedPublicCount: 11 }),
+      methods: current ? { isFeedAdPosition: Home.methods.isFeedAdPosition } : {},
+      computed: current ? Home.computed : { isFetchAllPosts: Home.computed.isFetchAllPosts },
+    });
+    return compiled.render.call(vm).children.filter(node => node.tag).map(node => node.children[0].text);
+  }
+  assert.deepEqual(render(false), ['article']);
+  assert.deepEqual(render(true), ['initial', 'article', 'more', 'sidebar']);
+});

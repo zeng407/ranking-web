@@ -45,6 +45,7 @@
     $oneAd = config('services.onead.enabled') && config('services.onead.home_page');
     $publicCount = 0;
   @endphp
+  {{-- Blade and app.js deploy separately. Older Home bundles lack feedAdPositions and expect pusher-id. --}}
   <home inline-template :preloaded-public-count="{{ $posts->where('is_censored', false)->count() }}"
     sort-by="{{ $sort ?? 'hot' }}" range="{{ $range ?? config('setting.home_page_default_range') }}"
     keyword="{{ Request::get('k') }}" :current-page={{ $posts->currentPage() }}
@@ -383,7 +384,7 @@
               @if (!$post['is_censored'])
                 @php($publicCount++)
                 @if ($homeAds && (!$oneAd || $index < 4))
-                  <google-ads v-if="isFeedAdPosition({{ $publicCount }})" key="initial-ad-{{ $index }}"
+                  <google-ads v-if="$options.methods && $options.methods.isFeedAdPosition && isFeedAdPosition({{ $publicCount }})" key="initial-ad-{{ $index }}"
                     class="col-12 my-4" publisher-id="{{ config('services.google_ad.publisher_id') }}"
                     slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
                 @endif
@@ -406,7 +407,7 @@
               </home-post>
 
               @if ($homeAds)
-                <google-ads v-if="feedAdPositions[index]" :key="'feed-ad-' + post.serial"
+                <google-ads v-if="$options.computed && $options.computed.feedAdPositions && feedAdPositions[index]" :key="'feed-ad-' + post.serial"
                   class="col-12 my-4" publisher-id="{{ config('services.google_ad.publisher_id') }}"
                   slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
               @endif
@@ -453,7 +454,7 @@
             </div>
 
             @if ($homeAds)
-              <google-ads class="pt-2 px-2 mx-auto sticky-top-home-ad" sidebar
+              <google-ads v-if="$options.computed && $options.computed.feedAdPositions" class="pt-2 px-2 mx-auto sticky-top-home-ad" sidebar
                 publisher-id="{{ config('services.google_ad.publisher_id') }}"
                 slot-id="{{ config('services.google_ad.home_page_ad_1_slot') }}"></google-ads>
             @endif
