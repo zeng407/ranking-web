@@ -17,30 +17,8 @@
           collapseDiv: 'ON_NO_FILL'
         });
 
-        var desktop = googletag.sizeMapping()
-          .addSize([1200, 0], [[160, 600]])
-          .addSize([0, 0], [])
-          .build();
-        var slot2 = googletag.defineSlot('/23307026516/home_ad_r1/home_ad_2', [160, 600], 'div-gpt-ad-1750917306040-0')
-          .defineSizeMapping(desktop)
-          .addService(googletag.pubads());
-
-        // 3. 啟用服務
         googletag.enableServices();
         window.__rankingWebGptServicesEnabled = true;
-
-        // Pause refresh when the tab or most of the rail is hidden.
-        var rail = document.getElementById(slot2.getSlotElementId());
-        if (!rail || !window.IntersectionObserver) return;
-        var visible = false;
-        new IntersectionObserver(function(entries) {
-          visible = entries[entries.length - 1].intersectionRatio >= 0.5;
-        }, { threshold: 0.5 }).observe(rail);
-        setInterval(function() {
-          if (visible && !document.hidden && rail.offsetWidth) {
-            googletag.pubads().refresh([slot2]);
-          }
-        }, 30 * 1000);
       });
     </script>
     @endpush
@@ -470,14 +448,7 @@
             <div class="pt-2 px-2 mx-auto">
               {{-- google ads --}}
               <!-- /23307026516/home_ad_r1/home_ad_2 -->
-              <div id='div-gpt-ad-1750917306040-0' style='min-width: 160px; min-height: 600px;'>
-                @push('scripts')
-                <script>
-                  googletag.cmd.push(function() {
-                    googletag.display('div-gpt-ad-1750917306040-0');
-                  });
-                </script>
-                @endpush
+              <div ref="homeGamRail" id="div-gpt-ad-1750917306040-0" style="width: 160px; min-height: 600px;">
               </div>
             </div>
 

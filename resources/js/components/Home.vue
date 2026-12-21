@@ -2,6 +2,7 @@
 import masonry from 'masonry-layout';
 import moment from 'moment';
 import Vue from 'vue';
+import mountHomeRail from '../homeGamRail';
 import observeTogawaAds from '../responsiveTogawaAds';
 import { loadSessionContext } from '../sessionContext';
 
@@ -11,7 +12,9 @@ export default {
   mounted() {
     this.loadAuthentication();
     this.$nextTick(() => {
+      if (this._isDestroyed || this._isBeingDestroyed) return;
       window.googletag = window.googletag || { cmd: [] };
+      this.disposeHomeRail = mountHomeRail(this.$refs.homeGamRail, window.googletag);
       this.togawaObserver = observeTogawaAds(
         this.$el.querySelector('#home-togawa-ad-grid'), 'home', window.googletag
       );
@@ -29,6 +32,7 @@ export default {
 
   },
   beforeDestroy() {
+    if (this.disposeHomeRail) this.disposeHomeRail();
     if (this.togawaObserver) this.togawaObserver.disconnect();
   },
   props: {

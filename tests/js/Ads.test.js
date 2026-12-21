@@ -48,11 +48,34 @@ describe('GAM custom ad integration', () => {
     assert.match(partial, /@if \(!\$togawaDeferDisplay\)\s*googletag\.display\(slotId\)/);
   });
 
-  test('home page never refreshes the commented-out slot1', () => {
-    const homeView = read('resources/views/home.blade.php');
-
-    assert.doesNotMatch(homeView, /refresh\(\[slot1\]\)/);
-    assert.match(homeView, /refresh\(\[slot2\]\)/);
+  test('home defines the rail after Vue mounts without disabling other GPT slots', () => {
+    const view = read('resources/views/home.blade.php');
+    const home = read('resources/js/components/Home.vue');
+    assert.match(view, /ref="homeGamRail" id="div-gpt-ad-1750917306040-0"/);
+    assert.doesNotMatch(view, /disableInitialLoad|googletag\.display|googletag\.defineSlot|\.refresh\(/);
+    const script = require('vue-template-compiler').parseComponent(home).script.content
+      .replace(/^import .*;$/gm, '')
+      .replace('export default', 'return');
+    const calls = [];
+    const noop = () => {};
+    const component = new Function('window', 'history', 'mountHomeRail', 'observeTogawaAds', script)(
+      { addEventListener: noop }, {},
+      rail => { calls.push(rail); return () => calls.push('dispose'); },
+      () => { calls.push('togawa'); return { disconnect: () => calls.push('disconnect') }; }
+    );
+    let next;
+    const vm = {
+      $nextTick(cb) { next = cb; }, $el: { querySelector: noop }, $refs: {},
+      loadAuthentication: noop, registerScrollEvent: noop, registerInitSearch: noop,
+      initSorter: noop, loadTags: noop, getChampions: noop, handleNewChampion: noop,
+      autoRefreshChampionsTimestamp: noop,
+    };
+    component.mounted.call(vm);
+    assert.deepEqual(calls, []);
+    vm.$refs.homeGamRail = 'rendered rail';
+    next();
+    component.beforeDestroy.call(vm);
+    assert.deepEqual(calls, ['rendered rail', 'togawa', 'dispose', 'disconnect']);
   });
 
   test('home page displays up to three custom slots according to main-region width', () => {
@@ -75,32 +98,6 @@ describe('GAM custom ad integration', () => {
     assert.match(rankView, /div-gpt-ad-togawa-300x250-2/);
     assert.match(rankView, /div-gpt-ad-togawa-300x250-3/);
   });
-});
-
-test('home rail refresh pauses for hidden tabs and offscreen or collapsed slots', () => {
-  const home = read('resources/views/home.blade.php');
-  const code = home.slice(home.indexOf('var rail ='), home.indexOf('}, 30 * 1000);') + '}, 30 * 1000);'.length);
-  let observe, tick, requests = 0;
-  const rail = { offsetWidth: 160 };
-  const doc = { hidden: false, getElementById: () => rail };
-  class IntersectionObserver {
-    constructor(callback) { observe = callback; }
-    observe() {}
-  }
-  new Function('window', 'document', 'IntersectionObserver', 'setInterval', 'slot2', 'googletag', code)(
-    { IntersectionObserver }, doc, IntersectionObserver, callback => { tick = callback; },
-    { getSlotElementId() {} }, { pubads: () => ({ refresh() { requests++; } }) }
-  );
-  observe([{ intersectionRatio: 0.49 }]);
-  tick();
-  observe([{ intersectionRatio: 0.5 }]);
-  doc.hidden = true;
-  tick();
-  doc.hidden = false;
-  tick();
-  rail.offsetWidth = 0;
-  tick();
-  assert.equal(requests, 1);
 });
 
 test('home AdSense waits for a visible container, queues once and collapses an unfilled unit', () => {
